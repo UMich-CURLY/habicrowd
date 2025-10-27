@@ -25,6 +25,7 @@ docker run -it --net=host\
     --volume="${PWD}/Python-RVO2:/Python-RVO2" \
     --volume="${PWD}/CrowdNav:/CrowdNav" \
     --volume="${PWD}/ORCA-algorithm:/ORCA-algorithm" \
+    --volume="/media/tribhi/Samsung_T5/mp3d:/habitat-lab/data/scene_datasets/mp3d" \
     --env="XAUTHORITY=$XAUTH" \
     --volume="$XAUTH:$XAUTH" \
     -v "/etc/passwd:/etc/passwd:rw" \
@@ -32,4 +33,4 @@ docker run -it --net=host\
     --gpus all \
     --security-opt seccomp=unconfined \
     --name=${container_name} \
-    habicrowd:latest
+    sim:latest
