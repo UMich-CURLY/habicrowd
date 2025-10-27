@@ -1,5 +1,5 @@
 # Base image
-FROM nvidia/cudagl:10.2-devel-ubuntu16.04
+FROM nvidia/cudagl:11.3.0-devel-ubuntu20.04
 
 # Setup basic packages
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -22,15 +22,21 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     unzip &&\
     rm -rf /var/lib/apt/lists/*
 ENV GIT_SSL_NO_VERIFY=1
-
+ENV CONDA_SSL_VERIFY=false
+ENV CONDA_ACCEPT_TOS=true
 # Install conda
 RUN curl -L -o ~/miniconda.sh -O  https://repo.continuum.io/miniconda/Miniconda3-latest-Linux-x86_64.sh  &&\
     chmod +x ~/miniconda.sh &&\
     ~/miniconda.sh -b -p /opt/conda &&\
-    rm ~/miniconda.sh &&\
-    /opt/conda/bin/conda install numpy pyyaml scipy ipython mkl mkl-include &&\
-    /opt/conda/bin/conda clean -ya
+    rm ~/miniconda.sh 
+    # CONDA_SSL_VERIFY=no /opt/conda/bin/conda install numpy pyyaml scipy ipython mkl mkl-include &&\
+    # /opt/conda/bin/conda clean -ya
 ENV PATH /opt/conda/bin:$PATH
+# Disable SSL verification permanently in conda (double safety)
+RUN echo "ssl_verify: false" > /root/.condarc
+
+# Use conda-forge (avoids Anaconda TOS + fewer SSL issues)
+
 
 # Install cmake
 RUN wget https://github.com/Kitware/CMake/releases/download/v3.14.0/cmake-3.14.0-Linux-x86_64.sh
@@ -40,16 +46,31 @@ RUN ln -s /opt/cmake/bin/cmake /usr/local/bin/cmake
 RUN cmake --version
 
 # Conda environment
-RUN conda create -n habitat python=3.9 cmake=3.14.0 cudatoolkit=10.2
-RUN /bin/bash -c ". activate habitat; pip install IPython"
-# Setup habitat-sim
-# RUN git clone --branch v0.3.0 https://github.com/facebookresearch/habitat-sim.git
-# RUN /bin/bash -c ". activate habitat; cd habitat-sim; pip install -r requirements.txt; python setup.py install --bullet"
+RUN conda tos accept && conda create -n habitat python=3.9 cmake=3.14.0 -y
+SHELL ["/bin/bash", "-c"]
+
+# Use official CUDA-compatible PyTorch + no explicit mkl
+RUN . activate habitat && \
+    # conda install -y pytorch==1.13.1 torchvision==0.14.1 pytorch-cuda=11.8 -c nvidia/label/cuda-11.8 -c nvidia -c pytorch -c conda-forge && \
+    conda install -y numpy pyyaml scipy ipython && \
+    conda clean -ya
+RUN . activate habitat && \
+    pip install torch torchvision \
+  --extra-index-url https://download.pytorch.org/whl/cu118
+# # Setup habitat-sim
+RUN git clone --branch v0.3.0 https://github.com/facebookresearch/habitat-sim.git
+RUN apt-get update && apt-get install -y \
+    libxrandr-dev \
+    libx11-dev \
+    libxinerama-dev \
+    libxcursor-dev \
+    libxi-dev \
+    && rm -rf /var/lib/apt/lists/*
+RUN /bin/bash -c ". activate habitat; cd habitat-sim; pip install -r requirements.txt; python setup.py install --headless --with-bullet --with-cuda"
 
 # Install challenge specific habitat-lab
 #RUN git clone --branch v0.3.0 https://github.com/facebookresearch/habitat-lab.git
 #RUN /bin/bash -c ". activate habitat; cd habitat-lab; pip install -e habitat-lab/"
-RUN conda install -y pytorch torchvision torchaudio pytorch-cuda=12.1 -c pytorch -c nvidia
 #RUN /bin/bash -c ". activate habitat; cd habitat-lab; pip install -e habitat-baselines/"
 # RUN curl -s https://packagecloud.io/install/repositories/github/git-lfs/script.deb.sh | bash
 # RUN apt-get update && apt-get install -y git-lfs && apt-get clean all
